@@ -1,3 +1,7 @@
+const SUPABASE_URL = 'https://xkcbmqaainqntzxggipp.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhrY2JtcWFhaW5xbnR6eGdnaXBwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk1NDk1MjUsImV4cCI6MjEwNTEyNTUyNX0.hgLpkiAc6L9Wbo7Xl8HTei8npqkl4xCSh3vxH-bRqSo';
+const SB_HEADERS = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
+
 const CLIENT_ID = '797e33fd3b4346849489a8d6a88fa4ab'; // Hier deine Client-ID eintragen!
 const REDIRECT_URI = window.location.origin + window.location.pathname;
 const SCOPES = 'streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-library-read';
@@ -8,6 +12,8 @@ const LEVELS = [
   { label: '5 Sekunden', ms: 5000, points: 5 },
   { label: '10 Sekunden (Letzte Stufe!)', ms: 10000, points: 3 }
 ];
+
+let spotifyUserId = null;
 
 let accessToken = null, player = null, deviceId = null;
 let playlistTracks = [], currentTrack = null;
@@ -96,6 +102,7 @@ if (code) {
       document.getElementById('game-section').style.display = 'block';
       setupPlayer();
       loadSourceOptions();
+            loadUserId();
     }
   });
 }
@@ -148,8 +155,7 @@ async function loadSourceOptions() {
 
 document.getElementById('confirm-start-btn').onclick = () => {
   const select = document.getElementById('source-select');
-  const inputId = document.getElementById('playlist-id').value.trim();
-
+  const inputId = extractPlaylistId(document.getElementById('playlist-id').value);
   let sourceId = '';
   let title = '';
   let url = '';
@@ -376,10 +382,46 @@ function updateStreakUI() {
   el.style.display = 'flex';
 }
 
-function getLbKey() {
-  return gameMode === 'daily'
-    ? `leaderboard_${currentSourceId}`
-    : `leaderboard_endless_${currentSourceId}`;
+async function loadUserId() {
+  try {
+    const r = await fetch('https://api.spotify.com/v1/me', { headers: { 'Authorization': `Bearer ${accessToken}` } });
+    spotifyUserId = (await r.json()).id;
+  } catch (e) { console.error(e); }
+}
+
+function lbSourceId() {
+  return currentSourceId === 'LIKED' ? `LIKED_${spotifyUserId}` : currentSourceId;
+}
+
+function extractPlaylistId(input) {
+  const m = input.match(/playlist[\/:]([A-Za-z0-9]+)/);
+  return m ? m[1] : input.trim();
+}
+
+async function fetchLeaderboard() {
+  const mode = gameMode === 'daily' ? 'daily' : 'endless';
+  const url = `${SUPABASE_URL}/rest/v1/leaderboard?select=name,score,streak,created_at`
+    + `&source_id=eq.${encodeURIComponent(lbSourceId())}&mode=eq.${mode}`
+    + `&order=score.desc,created_at.asc&limit=10`;
+  const res = await fetch(url, { headers: SB_HEADERS });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function insertScore(entry) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
+    method: 'POST',
+    headers: SB_HEADERS,
+    body: JSON.stringify({
+      token: accessToken,
+      sourceId: entry.source_id,
+      mode: entry.mode,
+      name: entry.name,
+      score: entry.score,
+      streak: entry.streak
+    })
+  });
+  if (!res.ok) throw new Error(await res.text());
 }
 
 function showEndlessLeaderboard() {
@@ -678,25 +720,28 @@ document.getElementById('to-leaderboard-btn').onclick = () => {
   renderLeaderboard();
 };
 
-document.getElementById('save-score-btn').onclick = () => {
-  const nameInput = document.getElementById('player-name-input');
-  const name = nameInput.value.trim() || 'Anonym';
-  
-  const key = getLbKey();
-  const existing = JSON.parse(localStorage.getItem(key) || '[]');
-  
-  const newEntry = {
-    name: name,
-    score: gameMode === 'normal' ? pendingEntry.score : totalScore,
-    date: new Date().toLocaleDateString('de-DE')
+document.getElementById('save-score-btn').onclick = async () => {
+  const btn = document.getElementById('save-score-btn');
+  const name = document.getElementById('player-name-input').value.trim() || 'Anonym';
+  const isEndless = gameMode === 'normal';
+
+  const entry = {
+    source_id: currentSourceId,
+    mode: isEndless ? 'endless' : 'daily',
+    name,
+    score: isEndless ? pendingEntry.score : totalScore,
+    streak: isEndless ? pendingEntry.streak : null
   };
-  if (gameMode === 'normal') newEntry.streak = pendingEntry.streak;
 
-  existing.push(newEntry);
-  existing.sort((a, b) => b.score - a.score);
-  localStorage.setItem(key, JSON.stringify(existing.slice(0, 10)));
-
-  document.getElementById('save-score-section').style.display = 'none';
+  btn.disabled = true;
+  try {
+    await insertScore(entry);
+    document.getElementById('save-score-section').style.display = 'none';
+  } catch (e) {
+    console.error(e);
+    alert('Speichern fehlgeschlagen.');
+  }
+  btn.disabled = false;
   renderLeaderboard();
 };
 
@@ -713,25 +758,35 @@ document.getElementById('back-from-leaderboard-btn').onclick = () => {
   document.getElementById('setup-area').style.display = 'block';
 };
 
-function renderLeaderboard() {
-  const key = getLbKey();
-  const scores = JSON.parse(localStorage.getItem(key) || '[]');
+async function renderLeaderboard() {
   const listEl = document.getElementById('leaderboard-list');
-  listEl.innerHTML = '';
+  listEl.innerHTML = '<div style="padding: 15px; color: #888;">Lade...</div>';
 
+  let scores = [];
+  try {
+    scores = await fetchLeaderboard();
+  } catch (e) {
+    console.error(e);
+    listEl.innerHTML = '<div style="padding: 15px; color: #ef5350;">Leaderboard konnte nicht geladen werden.</div>';
+    return;
+  }
+
+  listEl.innerHTML = '';
   if (scores.length === 0) {
-    listEl.innerHTML = '<div style="padding: 15px; color: #888;">Noch keine Eintrags-Historie vorhanden.</div>';
+    listEl.innerHTML = '<div style="padding: 15px; color: #888;">Noch keine Einträge vorhanden.</div>';
     return;
   }
 
   scores.forEach((entry, idx) => {
+    const date = new Date(entry.created_at).toLocaleDateString('de-DE');
     const row = document.createElement('div');
     row.className = 'lb-row';
     row.innerHTML = `
       <span class="lb-rank">#${idx + 1}</span>
-      <span class="lb-name">${entry.name} <small style="color:#666; font-size:10px;">(${entry.date})</small></span>
+      <span class="lb-name"><span class="lb-n"></span> <small style="color:#666; font-size:10px;">(${date})</small></span>
       <span class="lb-score">${entry.streak ? `🔥${entry.streak} · ` : ''}${entry.score} Pkt.</span>
     `;
+    row.querySelector('.lb-n').textContent = entry.name;
     listEl.appendChild(row);
   });
 }
