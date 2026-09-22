@@ -410,3 +410,61 @@ input:focus, select:focus {
   50%  { transform: scale(1.08) rotate(2deg); }
   100% { transform: scale(0.96) rotate(-2deg); }
 }
+
+.lb-filter-row {
+  display: flex;
+  background: #121212;
+  padding: 3px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  border: 1px solid #242424;
+  gap: 2px;
+}
+.lb-filter-btn {
+  flex: 1;
+  background: transparent;
+  color: #a7a7a7;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 7px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+.lb-filter-btn:hover { color: #fff; }
+.lb-filter-btn.active { background: #282828; color: #fff; }
+
+.lb-header-row {
+  position: relative;
+  margin-bottom: 15px;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lb-share-btn {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #666;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.lb-share-btn:hover { background: #242424; color: #fff; }
+.lb-share-btn.copied { color: #1db954; }
+.lb-share-btn:hover { background: #333; color: #fff; }
+.lb-share-btn.copied { color: #1db954; border-color: #1db954; }
+
+.leaderboard-list {
+  min-height: 120px;
+}

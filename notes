@@ -1,10 +1,12 @@
-web icon
+-web icon
 
-Für die Öffentlichkeit: Du musst im Spotify Developer Dashboard eine „Quota Extension / App Review“ beantragen, damit jeder die App nutzen kann.
-Impressum: Name, Anschrift, Kontaktmöglichkeit (E-Mail).
-Datenschutzerklärung: Ein kurzer Hinweis, dass Spotify-Tokens im Browser (localStorage) gespeichert werden und Daten über die Spotify-API abgerufen werden.
+-anmelde system -> dann kommen ganz viele weiter funktione Dazu
 
-streak visualiseirugn anpassen
-filterung von leaderbaord anpassen 
-leaderboard soll man sich auch so angucken könnne von all time und nach datum sortiert
-nach erledigtem daily soll man auch button drücken könen nder kurze übersicht nazeigt bei welchen osngs man weivile punkte bekommen hat
+-zweiter modus bei dem bei jedem guess das cover weniger verblurrt ist (bei alben zählt jeder song der das cover hat)
+
+-Veröffentlichen
+    Für die Öffentlichkeit: Du musst im Spotify Developer Dashboard eine „Quota Extension / App Review“ beantragen, damit jeder die App nutzen kann.
+    Impressum: Name, Anschrift, Kontaktmöglichkeit (E-Mail).
+    Datenschutzerklärung: Ein kurzer Hinweis, dass Spotify-Tokens im Browser (localStorage) gespeichert werden und Daten über die Spotify-API abgerufen werden.
+
+-nach erledigtem daily soll man auch button drücken könen nder kurze übersicht nazeigt bei welchen osngs man weivile punkte bekommen hat

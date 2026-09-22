@@ -40,6 +40,10 @@ let snippetTimeoutStarted = false;
 let streak = 0;
 let pendingEntry = null; // {streak, score} → Leaderboard-Eintrag nach Verlust möglich
 
+let lbTimeRange = 'all';
+let lbSortMode = 'score';
+let lastResult = null;
+
 // Normalisierung inklusive Sonderzeichen-Ersetzung
 function normalizeStr(str) {
   if (!str) return '';
@@ -163,13 +167,13 @@ document.getElementById('confirm-start-btn').onclick = () => {
   if (inputId) {
     sourceId = inputId;
     title = `Playlist (${inputId})`;
-    url = `https://api.spotify.com/v1/playlists/${inputId}/items?limit=50`;
+        url = `https://api.spotify.com/v1/playlists/${inputId}/items?limit=50&market=from_token`;
   } else if (select.value) {
     sourceId = select.value;
     title = select.options[select.selectedIndex].text;
-    url = sourceId === 'LIKED' 
-      ? 'https://api.spotify.com/v1/me/tracks?limit=50' 
-      : `https://api.spotify.com/v1/playlists/${sourceId}/items?limit=50`;
+        url = sourceId === 'LIKED' 
+      ? 'https://api.spotify.com/v1/me/tracks?limit=50&market=from_token' 
+      : `https://api.spotify.com/v1/playlists/${sourceId}/items?limit=50&market=from_token`;
   } else {
     return alert('Bitte wähle eine Quelle aus oder gib eine Playlist ID ein!');
   }
@@ -177,6 +181,25 @@ document.getElementById('confirm-start-btn').onclick = () => {
   currentSourceId = sourceId;
   currentSourceTitle = title;
   loadSourceTracks(url, title, sourceId);
+};
+
+document.getElementById('view-leaderboard-btn').onclick = () => {
+  const src = getSelectedSource();
+  if (!src) return alert('Bitte wähle eine Quelle aus oder gib eine Playlist ID ein!');
+
+  currentSourceId = src.id;
+  currentSourceTitle = src.title;
+
+  document.getElementById('setup-area').style.display = 'none';
+  document.getElementById('leaderboard-area').style.display = 'block';
+  document.getElementById('leaderboard-playlist-name').innerText =
+    `${currentSourceTitle} – ${gameMode === 'daily' ? 'Daily' : 'Endlos'}`;
+  document.getElementById('save-score-section').style.display = 'none';
+  document.getElementById('continue-btn').style.display = 'none';
+  lastResult = null;
+  document.getElementById('share-score-btn').style.display = 'none';
+  resetLeaderboardFilters();
+  renderLeaderboard();
 };
 
 async function loadSourceTracks(initialUrl, title, sourceId) {
@@ -198,9 +221,9 @@ async function loadSourceTracks(initialUrl, title, sourceId) {
     }
   }
 
-  const uniqueMap = new Map();
+    const uniqueMap = new Map();
   tracks.forEach(t => {
-    if (t && t.uri && t.name) {
+    if (t && t.uri && t.name && Array.isArray(t.artists) && t.is_local !== true && t.is_playable !== false) {
       uniqueMap.set(t.uri, t);
     }
   });
@@ -398,15 +421,79 @@ function extractPlaylistId(input) {
   return m ? m[1] : input.trim();
 }
 
+function getSelectedSource() {
+  const select = document.getElementById('source-select');
+  const inputId = extractPlaylistId(document.getElementById('playlist-id').value);
+
+  if (inputId) return { id: inputId, title: `Playlist (${inputId})` };
+  if (select.value) return { id: select.value, title: select.options[select.selectedIndex].text };
+  return null;
+}
+
 async function fetchLeaderboard() {
   const mode = gameMode === 'daily' ? 'daily' : 'endless';
-  const url = `${SUPABASE_URL}/rest/v1/leaderboard?select=name,score,streak,created_at`
-    + `&source_id=eq.${encodeURIComponent(lbSourceId())}&mode=eq.${mode}`
-    + `&order=score.desc,created_at.asc&limit=10`;
+  const orderCol = (mode === 'endless' && lbSortMode === 'streak') ? 'streak' : 'score';
+
+  let url = `${SUPABASE_URL}/rest/v1/leaderboard?select=name,score,streak,created_at`
+    + `&source_id=eq.${encodeURIComponent(lbSourceId())}&mode=eq.${mode}`;
+
+  if (lbTimeRange !== 'all') {
+    const days = lbTimeRange === 'week' ? 7 : 30;
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    url += `&created_at=gte.${since}`;
+  }
+
+  url += `&order=${orderCol}.desc,created_at.asc&limit=10`;
+
   const res = await fetch(url, { headers: SB_HEADERS });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
+
+function resetLeaderboardFilters() {
+  lbTimeRange = 'all';
+  lbSortMode = 'score';
+  document.querySelectorAll('#lb-time-filter .lb-filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+  document.querySelectorAll('#lb-sort-filter .lb-filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+  document.getElementById('lb-sort-filter').style.display = gameMode === 'normal' ? 'flex' : 'none';
+}
+
+document.getElementById('lb-time-filter').addEventListener('click', (e) => {
+  const btn = e.target.closest('.lb-filter-btn');
+  if (!btn) return;
+  lbTimeRange = btn.dataset.range;
+  document.querySelectorAll('#lb-time-filter .lb-filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderLeaderboard();
+});
+
+document.getElementById('lb-sort-filter').addEventListener('click', (e) => {
+  const btn = e.target.closest('.lb-filter-btn');
+  if (!btn) return;
+  lbSortMode = btn.dataset.sort;
+  document.querySelectorAll('#lb-sort-filter .lb-filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderLeaderboard();
+});
+
+document.getElementById('share-score-btn').onclick = async () => {
+  if (!lastResult) return;
+  const text = lastResult.mode === 'daily'
+    ? `Ich hab beim Song Guesser Daily "${currentSourceTitle}" ${lastResult.score}/75 Punkte geholt 🎵 Schaffst du mehr?\n${window.location.href}`
+    : `Song Guesser: 🔥 ${lastResult.streak}er Streak und ${lastResult.score} Punkte bei "${currentSourceTitle}"! Kannst du das toppen?\n${window.location.href}`;
+
+  const btn = document.getElementById('share-score-btn');
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    alert(text);
+    return;
+  }
+  const original = btn.innerHTML;
+  btn.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+  btn.classList.add('copied');
+  setTimeout(() => { btn.innerHTML = original; btn.classList.remove('copied'); }, 1500);
+};
 
 async function insertScore(entry) {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/submit-score`, {
@@ -432,6 +519,9 @@ function showEndlessLeaderboard() {
     `${currentSourceTitle} – Endlos (Streak ${pendingEntry.streak} · ${pendingEntry.score} Pkt.)`;
   document.getElementById('save-score-section').style.display = 'block';
   document.getElementById('continue-btn').style.display = 'block';
+  lastResult = { mode: 'endless', score: pendingEntry.score, streak: pendingEntry.streak };
+  document.getElementById('share-score-btn').style.display = 'block';
+  resetLeaderboardFilters();
   renderLeaderboard();
 }
 
@@ -717,6 +807,9 @@ document.getElementById('to-leaderboard-btn').onclick = () => {
   document.getElementById('leaderboard-playlist-name').innerText = currentSourceTitle;
   document.getElementById('save-score-section').style.display = 'block';
   document.getElementById('continue-btn').style.display = 'none';
+  lastResult = { mode: 'daily', score: totalScore };
+  document.getElementById('share-score-btn').style.display = 'block';
+  resetLeaderboardFilters();
   renderLeaderboard();
 };
 
@@ -760,7 +853,6 @@ document.getElementById('back-from-leaderboard-btn').onclick = () => {
 
 async function renderLeaderboard() {
   const listEl = document.getElementById('leaderboard-list');
-  listEl.innerHTML = '<div style="padding: 15px; color: #888;">Lade...</div>';
 
   let scores = [];
   try {

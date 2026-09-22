@@ -58,6 +58,9 @@
       <button id="confirm-start-btn" class="btn btn-primary" style="width: 100%; margin-top: 15px;">
         Bestätigen & Starten
       </button>
+            <button id="view-leaderboard-btn" class="btn btn-secondary" style="width: 100%; margin-top: 10px;">
+        🏆 Leaderboard ansehen
+      </button>
     </div>
 
     <!-- Quiz-Bereich -->
@@ -116,7 +119,24 @@
     <!-- Leaderboard Screen -->
     <div id="leaderboard-area" style="display:none;">
       <h2>🏆 Leaderboard</h2>
-      <p id="leaderboard-playlist-name" style="color: #888; font-size: 13px; margin-bottom: 15px;"></p>
+      <div class="lb-header-row">
+  <p id="leaderboard-playlist-name" style="color: #888; font-size: 13px; margin: 0;"></p>
+  <button id="share-score-btn" class="lb-share-btn" style="display:none;" title="Ergebnis kopieren" aria-label="Ergebnis kopieren">
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+    </svg>
+  </button>
+</div>
+<div id="lb-time-filter" class="lb-filter-row">
+  <button class="lb-filter-btn active" data-range="all">Gesamt</button>
+  <button class="lb-filter-btn" data-range="month">Monat</button>
+  <button class="lb-filter-btn" data-range="week">Woche</button>
+</div>
+<div id="lb-sort-filter" class="lb-filter-row" style="display:none;">
+  <button class="lb-filter-btn active" data-sort="score">🏆 Punkte</button>
+  <button class="lb-filter-btn" data-sort="streak">🔥 Streak</button>
+</div>
 
       <div id="save-score-section" class="save-score-card">
         <input type="text" id="player-name-input" placeholder="Dein Name..." maxlength="15">
