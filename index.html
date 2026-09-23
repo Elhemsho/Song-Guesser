@@ -110,7 +110,10 @@
     <div id="daily-summary" style="display:none;">
       <h2>🎉 Daily abgeschlossen!</h2>
       <p id="final-score-text" class="final-score"></p>
-      
+
+            <div class="daily-overview-heading">Deine Songs</div>
+      <div id="daily-overview" class="daily-overview"></div>
+
       <button id="to-leaderboard-btn" class="btn btn-secondary" style="width: 100%; margin-top: 15px;">
         Weiter zum Leaderboard ➔
       </button>
@@ -120,6 +123,9 @@
     <div id="leaderboard-area" style="display:none;">
       <h2>🏆 Leaderboard</h2>
       <div class="lb-header-row">
+  <button id="leaderboard-back-btn" class="lb-back-btn" style="display:none;" title="Zurück" aria-label="Zurück">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+  </button>
   <p id="leaderboard-playlist-name" style="color: #888; font-size: 13px; margin: 0;"></p>
   <button id="share-score-btn" class="lb-share-btn" style="display:none;" title="Ergebnis kopieren" aria-label="Ergebnis kopieren">
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

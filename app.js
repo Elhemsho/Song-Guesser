@@ -44,6 +44,11 @@ let lbTimeRange = 'all';
 let lbSortMode = 'score';
 let lastResult = null;
 
+let dailyResults = [];
+
+let leaderboardOrigin = null;
+let dailyAlreadySaved = false;
+
 // Normalisierung inklusive Sonderzeichen-Ersetzung
 function normalizeStr(str) {
   if (!str) return '';
@@ -157,7 +162,7 @@ async function loadSourceOptions() {
   }
 }
 
-document.getElementById('confirm-start-btn').onclick = () => {
+document.getElementById('confirm-start-btn').onclick = async () => {
   const select = document.getElementById('source-select');
   const inputId = extractPlaylistId(document.getElementById('playlist-id').value);
   let sourceId = '';
@@ -180,6 +185,15 @@ document.getElementById('confirm-start-btn').onclick = () => {
 
   currentSourceId = sourceId;
   currentSourceTitle = title;
+
+    if (gameMode === 'daily') {
+    const played = await checkDailyPlayed(sourceId);
+    if (played) {
+      alert('Du hast den heutigen Daily für diese Playlist schon gespielt. Komm morgen wieder!');
+      return;
+    }
+  }
+
   loadSourceTracks(url, title, sourceId);
 };
 
@@ -194,13 +208,54 @@ document.getElementById('view-leaderboard-btn').onclick = () => {
   document.getElementById('leaderboard-area').style.display = 'block';
   document.getElementById('leaderboard-playlist-name').innerText =
     `${currentSourceTitle} – ${gameMode === 'daily' ? 'Daily' : 'Endlos'}`;
-  document.getElementById('save-score-section').style.display = 'none';
+    document.getElementById('save-score-section').style.display = 'none';
   document.getElementById('continue-btn').style.display = 'none';
+  leaderboardOrigin = null;
+  document.getElementById('leaderboard-back-btn').style.display = 'none';
   lastResult = null;
   document.getElementById('share-score-btn').style.display = 'none';
   resetLeaderboardFilters();
   renderLeaderboard();
 };
+
+async function startDailyPlay(sourceId) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/start-daily`, {
+      method: 'POST',
+      headers: SB_HEADERS,
+      body: JSON.stringify({ token: accessToken, sourceId })
+    });
+    if (res.status === 409) {
+      alert('Du hast den heutigen Daily für diese Playlist schon gespielt. Komm morgen wieder!');
+      return false;
+    }
+    if (!res.ok) {
+      alert('Daily konnte nicht gestartet werden.');
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error(e);
+    alert('Daily konnte nicht gestartet werden.');
+    return false;
+  }
+}
+
+async function checkDailyPlayed(sourceId) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/check-daily`, {
+      method: 'POST',
+      headers: SB_HEADERS,
+      body: JSON.stringify({ token: accessToken, sourceId })
+    });
+    if (!res.ok) return false; // im Zweifel spielen lassen
+    const data = await res.json();
+    return data.played === true;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+}
 
 async function loadSourceTracks(initialUrl, title, sourceId) {
   document.getElementById('game-section').style.display = 'none';
@@ -272,9 +327,12 @@ function setupDailyTracks(sourceId) {
     let idx = Math.floor((currentSeed / 233280) * playlistTracks.length);
     if (!indices.includes(idx)) indices.push(idx);
   }
-
-  dailyTracks = indices.map(i => playlistTracks[i]);
+  
+    dailyTracks = indices.map(i => playlistTracks[i]);
   dailyIndex = 0;
+  dailyResults = [];
+  dailyAlreadySaved = false;
+
   document.getElementById('daily-progress').style.display = 'inline-block';
   loadDailyTrack();
 }
@@ -517,13 +575,22 @@ function showEndlessLeaderboard() {
   document.getElementById('leaderboard-area').style.display = 'block';
   document.getElementById('leaderboard-playlist-name').innerText =
     `${currentSourceTitle} – Endlos (Streak ${pendingEntry.streak} · ${pendingEntry.score} Pkt.)`;
-  document.getElementById('save-score-section').style.display = 'block';
+    document.getElementById('save-score-section').style.display = 'block';
   document.getElementById('continue-btn').style.display = 'block';
+  leaderboardOrigin = null;
+  document.getElementById('leaderboard-back-btn').style.display = 'none';
   lastResult = { mode: 'endless', score: pendingEntry.score, streak: pendingEntry.streak };
   document.getElementById('share-score-btn').style.display = 'block';
   resetLeaderboardFilters();
   renderLeaderboard();
 }
+
+document.getElementById('leaderboard-back-btn').onclick = () => {
+  if (leaderboardOrigin === 'daily') {
+    document.getElementById('leaderboard-area').style.display = 'none';
+    document.getElementById('daily-summary').style.display = 'block';
+  }
+};
 
 async function playSnippet(fullPlay = false) {
   if (!currentTrack || !deviceId) return;
@@ -689,7 +756,7 @@ function checkAnswer() {
     artistGuessedLevel = currentLevelIndex;
   }
 
-    if (isTitleMatch) {
+      if (isTitleMatch) {
     let earnedPoints = 0;
 
     if (!roundScored) {
@@ -705,6 +772,9 @@ function checkAnswer() {
       if (gameMode === 'normal') {
         streak++;
         updateStreakUI();
+      }
+      if (gameMode === 'daily') {
+        dailyResults.push({ track: currentTrack, points: earnedPoints });
       }
     }
 
@@ -745,7 +815,7 @@ function revealSong(won = false) {
 
   const artistStr = getFormattedArtists(currentTrack.artists);
 
-  if (!won && !roundScored) {
+    if (!won && !roundScored) {
     roundScored = true;
     let earnedPoints = 0;
     let lostStreak = 0;
@@ -763,8 +833,10 @@ function revealSong(won = false) {
       earnedPoints = getArtistBonus(artistGuessedLevel);
       totalScore += earnedPoints;
       updateScoreUI();
+      dailyResults.push({ track: currentTrack, points: earnedPoints });
       setFeedback(`❌ Nicht erraten (+${earnedPoints} Pkt. für Interpret)!`, `"${currentTrack.name}" – ${artistStr}`, 'wrong-anim', true);
     } else {
+      if (gameMode === 'daily') dailyResults.push({ track: currentTrack, points: 0 });
       const lostTxt = lostStreak > 0 ? ` Streak ${lostStreak} vorbei` : '';
       setFeedback(`❌ Nicht erraten!${lostTxt}`, `"${currentTrack.name}" – ${artistStr}`, 'wrong-anim', true);
     }
@@ -783,7 +855,7 @@ submitBtn.onclick = checkAnswer;
 document.getElementById('next-level-btn').onclick = () => advanceLevelOrLose();
 document.getElementById('give-up-btn').onclick = () => revealSong(false);
 
-document.getElementById('next-btn').onclick = () => {
+document.getElementById('next-btn').onclick = async () => {
   if (gameMode === 'daily') {
     dailyIndex++;
     if (dailyIndex < dailyTracks.length) {
@@ -793,6 +865,8 @@ document.getElementById('next-btn').onclick = () => {
       document.getElementById('quiz-area').style.display = 'none';
       document.getElementById('daily-summary').style.display = 'block';
       document.getElementById('final-score-text').innerText = `${totalScore} von 75 Punkten`;
+      renderDailyOverview();
+      await startDailyPlay(currentSourceId); // sperrt erst jetzt, nach allen 5 Songs
     }
   } else {
     if (pendingEntry) showEndlessLeaderboard();
@@ -805,8 +879,10 @@ document.getElementById('to-leaderboard-btn').onclick = () => {
   document.getElementById('daily-summary').style.display = 'none';
   document.getElementById('leaderboard-area').style.display = 'block';
   document.getElementById('leaderboard-playlist-name').innerText = currentSourceTitle;
-  document.getElementById('save-score-section').style.display = 'block';
+  document.getElementById('save-score-section').style.display = dailyAlreadySaved ? 'none' : 'block';
   document.getElementById('continue-btn').style.display = 'none';
+  leaderboardOrigin = 'daily';
+  document.getElementById('leaderboard-back-btn').style.display = 'flex';
   lastResult = { mode: 'daily', score: totalScore };
   document.getElementById('share-score-btn').style.display = 'block';
   resetLeaderboardFilters();
@@ -830,6 +906,7 @@ document.getElementById('save-score-btn').onclick = async () => {
   try {
     await insertScore(entry);
     document.getElementById('save-score-section').style.display = 'none';
+        if (gameMode === 'daily') dailyAlreadySaved = true;
   } catch (e) {
     console.error(e);
     alert('Speichern fehlgeschlagen.');
@@ -850,6 +927,28 @@ document.getElementById('back-from-leaderboard-btn').onclick = () => {
   document.getElementById('leaderboard-area').style.display = 'none';
   document.getElementById('setup-area').style.display = 'block';
 };
+
+function renderDailyOverview() {
+  const el = document.getElementById('daily-overview');
+  el.innerHTML = '';
+
+  dailyResults.forEach(r => {
+    const cover = r.track.album && r.track.album.images.length
+      ? r.track.album.images[r.track.album.images.length > 2 ? 2 : 0].url
+      : '';
+    const item = document.createElement('div');
+    item.className = 'daily-overview-item';
+    item.innerHTML = `
+      ${cover ? `<img src="${cover}" alt="">` : ''}
+      <span class="daily-overview-name"></span>
+      <span class="daily-overview-pts ${r.points === 0 ? 'zero' : ''}">${r.points > 0 ? '+' : ''}${r.points} Pkt.</span>
+    `;
+    item.querySelector('.daily-overview-name').textContent = r.track.name;
+    el.appendChild(item);
+  });
+}
+
+
 
 async function renderLeaderboard() {
   const listEl = document.getElementById('leaderboard-list');
