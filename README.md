@@ -1,5 +1,7 @@
 # 🎵 Song Guesser – Errate Songs aus deinen Spotify-Playlists
 
+![Song Guesser im Spiel](docs/screenshot.png)
+
 Ein Musik-Quiz im Browser: Verbinde dein Spotify-Konto, wähle eine Playlist und errate, welcher Song gerade läuft.
 
 ## Features
